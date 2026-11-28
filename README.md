@@ -7,9 +7,9 @@ Next.js studio for script/pipeline breakdown into production-ready scene prompts
 - New user registration with admin approval workflow.
 - Google OAuth login (configure Google provider in Supabase).
 - Admin console: accept/revoke users and promote users to admin.
-- Per-user OpenAI API key saved automatically after a short debounce.
+- Per-user Google AI Studio (Gemini) API key saved automatically after a short debounce.
 - API keys are **encrypted server-side with AES-256-GCM** and stored in Supabase; they are not stored in localStorage.
-- Breakdown/regenerate API routes authenticate the current user and load the saved OpenAI key server-side.
+- Breakdown/regenerate/image API routes authenticate the current user and load the saved Gemini key server-side.
 - Configurable branding in `lib/branding.ts`.
 - Online deployment scaffold for Vercel/Netlify/any Node-compatible Next.js host + Supabase.
 - Upload a screenplay PDF directly, add named character photo references, and keep the master/scene reference workflow.
@@ -37,8 +37,8 @@ Copy `.env.example` to `.env.local` and fill:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` — server only; never expose it to the browser.
 - `ADMIN_EMAIL` — your bootstrap admin email.
-- `APP_ENCRYPTION_KEY` — 32-byte secret used to encrypt user OpenAI keys.
-- OPENAI_API_KEY — optional server-only shared key; leave unset to use encrypted per-user keys.
+- `APP_ENCRYPTION_KEY` — 32-byte secret used to encrypt user Gemini keys.
+- `GEMINI_API_KEY` — optional server-only shared key; leave unset to use encrypted per-user keys.
 
 For production, set the same variables in your hosting provider's server environment.
 
@@ -60,22 +60,20 @@ To use an image logo, put it in `public/logo.png` and replace the logo JSX in th
 
 ## 6. API key behavior
 
-The user enters the OpenAI key once. The browser sends it to `/api/settings/api-key` over HTTPS. The server encrypts it with AES-256-GCM and stores only the ciphertext in `user_secrets`. Breakdown/regenerate routes retrieve and decrypt it server-side.
+The user enters a Google AI Studio Gemini key once. The browser sends it to `/api/settings/api-key` over HTTPS. The server encrypts it with AES-256-GCM and stores only the ciphertext in `user_secrets`. Breakdown/regenerate/image routes retrieve and decrypt it server-side. Previously saved OpenAI keys are ignored; replace them with a Gemini key from Google AI Studio.
 
-For a public website, do not put a shared OpenAI API key in client-side code. Per-user encrypted keys are the intended online deployment path.
+For a public website, do not put a shared Gemini API key in client-side code. Per-user encrypted keys are the intended online deployment path.
 
 
 ## 7. PDFs and character photo assets
 
-Upload a screenplay or story PDF (up to 3 MB) in Director Controls. The PDF is sent to the OpenAI Responses API to extract scene sources, then the app creates scene breakdowns and video/image prompts. When a PDF is selected, it takes priority over the pasted script. The PDF itself is not saved with the browser draft; upload it again to process it again.
+Upload a screenplay or story PDF (up to 2.5 MB) in Director Controls. The PDF is sent inline to the Gemini API to extract scene sources, then the app creates scene breakdowns and video/image prompts. When a PDF is selected, it takes priority over the pasted script. Character photos remain saved locally and are available for image generation after breakdown. The PDF itself is not saved with the browser draft; upload it again to process it again.
 
-Add a character name and photo under Character Photo Assets. Up to five compressed photos are stored in this browser's IndexedDB, per signed-in account. The app sends these photos with breakdown/regenerate requests to OpenAI as visual references for the matching named characters. The total request size is limited to 4 MB so the uploads work with common serverless hosting limits. Upload the same photos separately to Flow/Veo if you want those generators to use them as references. They are not uploaded to Supabase Storage.
+Add a character name and photo under Character Photo Assets. Up to five compressed photos are stored in this browser's IndexedDB, per signed-in account. The app sends these photos with breakdown/regenerate requests to Gemini as visual references for the matching named characters. The total request size is limited to 4 MB so the uploads work with common serverless hosting limits. Upload the same photos separately to Flow/Veo if you want those generators to use them as references. They are not uploaded to Supabase Storage.
 
-On a scene's Image Prompt tab, select **Generate Image from Character** to create a still image from the current prompt and matching character photos. The generated image is shown in the tab and can be downloaded as PNG. It remains in the current browser session until downloaded; it is not added to the saved project/history.
+On a scene's Image Prompt tab, select **Generate Image from Character** to create a still image from the current prompt and matching character photos using Nano Banana 2.1. The generated image is shown in the tab and can be downloaded. It remains in the current browser session until downloaded; it is not added to the saved project/history.
 
-GPT Image access may require organization verification in the OpenAI API account.
-
-This integration calls the OpenAI API and requires an OpenAI API key.
+This integration calls the Gemini API and requires a Google AI Studio API key.
 ## 8. Online deployment
 
 Recommended stack:
@@ -83,7 +81,7 @@ Recommended stack:
 - Next.js
 - Supabase Auth + Postgres
 - Vercel or another Node-compatible host
-- OpenAI API
+- Google AI Studio Gemini API
 
 Set the environment variables in the host dashboard, run the Supabase SQL once, configure Google OAuth, then deploy.
 
