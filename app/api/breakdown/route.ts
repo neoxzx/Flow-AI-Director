@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { POSITIONS, ROBUST_NEGATIVE, buildProductionPrompts, extractDialogueAnchors, fitSceneDuration, speakerNames } from '@/lib/prompt-engine';
-import { getGeminiApiKeyForUser } from '@/lib/gemini-auth';
-import { createStructuredResponse, parseJsonOutput } from '@/lib/gemini-client';
+import { getOpenAIApiKeyForUser } from '@/lib/openai-auth';
+import { createStructuredResponse, parseJsonOutput } from '@/lib/openai-client';
 import { sceneAnalysisSchema } from '@/lib/analysis-schema';
 import { stabilizeCharacterBlocking } from '@/lib/blocking';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-4-argon', 'gemini-3.8-flash']);
+const ALLOWED_MODELS = new Set(['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna']);
 const MAX_PDF_BYTES = 2.5 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const MAX_ASSET_BYTES = 2 * 1024 * 1024;
@@ -250,22 +250,22 @@ export async function POST(request: NextRequest) {
     if (!script && !pdfFile?.dataUrl) return NextResponse.json({ error: 'Masukkan naskah atau upload PDF.' }, { status: 400 });
     if (script.length > 120000) return NextResponse.json({ error: 'Naskah terlalu panjang.' }, { status: 413 });
 
-    const model = clean(body.model || 'gemini-4-hydrogen');
-    if (!ALLOWED_MODELS.has(model)) return NextResponse.json({ error: 'Model Gemini tidak tersedia. Pilih model dari daftar.' }, { status: 400 });
+    const model = clean(body.model || 'gpt-6.2-sol');
+    if (!ALLOWED_MODELS.has(model)) return NextResponse.json({ error: 'Model OpenAI tidak tersedia. Pilih model dari daftar.' }, { status: 400 });
     const options = body.options || {};
     let apiKey = '';
     try {
-      apiKey = (await getGeminiApiKeyForUser(request)).apiKey;
+      apiKey = (await getOpenAIApiKeyForUser(request)).apiKey;
     } catch (authError: any) {
       const status = Number(authError?.status || 500);
       const messages: Record<string, string> = {
         AUTH_REQUIRED: 'Login diperlukan.',
         ACCOUNT_PENDING: 'Akun belum disetujui admin.',
-        API_KEY_REQUIRED: 'Gemini API key belum tersimpan. Masukkan API key Google AI Studio lalu simpan.',
+        API_KEY_REQUIRED: 'OpenAI API key belum tersimpan. Masukkan API key OpenAI API Platform lalu simpan.',
       };
       return NextResponse.json({ error: messages[authError?.message] || authError?.message || 'Autentikasi gagal.' }, { status });
     }
-    if (!apiKey) return NextResponse.json({ error: 'Gemini API key belum diisi.' }, { status: 400 });
+    if (!apiKey) return NextResponse.json({ error: 'OpenAI API key belum diisi.' }, { status: 400 });
 
     const characterAssets = readCharacterAssets(body.characterAssets);
     const referenceImage = body.referenceImage?.dataUrl
@@ -395,7 +395,7 @@ export async function POST(request: NextRequest) {
         stableResult.negative_prompt = ROBUST_NEGATIVE;
         scenes.push(stableResult);
       } catch (error: any) {
-        failures.push({ scene_number: source.scene_number, error: clean(error?.message || 'Gemini API request failed') });
+        failures.push({ scene_number: source.scene_number, error: clean(error?.message || 'OpenAI API request failed') });
         const fallback = fallbackScene(source, options, !!referenceImage, characterAssets);
         const stabilized = stabilizeCharacterBlocking([...scenes, fallback]);
         const stableFallback = stabilized[stabilized.length - 1];
@@ -448,21 +448,21 @@ export async function POST(request: NextRequest) {
       processed_scene_count: scenes.length,
       failures,
       elapsed_ms: Date.now() - started,
-      breakdown_prompt: 'Per-scene structured breakdown powered by the Gemini API.',
+      breakdown_prompt: 'Per-scene structured breakdown powered by the OpenAI Responses API.',
     });
   } catch (error: any) {
     console.error(error);
     const message = clean(error?.message || 'Server error');
     const status = Number(error?.status || 500);
     if (status === 401 || /api.?key|unauth|permission|invalid.*key/i.test(message)) {
-      return NextResponse.json({ error: 'Gemini API key tidak valid atau akses model ditolak.', detail: message }, { status: 401 });
+      return NextResponse.json({ error: 'OpenAI API key tidak valid atau akses model ditolak.', detail: message }, { status: 401 });
     }
     if (status === 429 || /quota|rate.?limit/i.test(message)) {
-      return NextResponse.json({ error: 'Kuota atau rate limit Gemini tercapai. Coba lagi beberapa saat.', detail: message }, { status: 429 });
+      return NextResponse.json({ error: 'Kuota atau rate limit OpenAI tercapai. Coba lagi beberapa saat.', detail: message }, { status: 429 });
     }
     if (status === 413) return NextResponse.json({ error: message }, { status: 413 });
     if (status === 400 || /schema|response.?format|invalid argument/i.test(message)) {
-      return NextResponse.json({ error: 'Gemini menolak format input atau structured output.', detail: message }, { status: 502 });
+      return NextResponse.json({ error: 'OpenAI menolak format input atau structured output.', detail: message }, { status: 502 });
     }
     return NextResponse.json({ error: message }, { status: status >= 400 && status < 600 ? status : 500 });
   }

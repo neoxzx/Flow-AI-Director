@@ -2,93 +2,70 @@
 
 Next.js studio for script/pipeline breakdown into production-ready scene prompts.
 
-## New in v1.8
-- Username/email + password login.
-- New user registration with admin approval workflow.
-- Google OAuth login (configure Google provider in Supabase).
-- Admin console: accept/revoke users and promote users to admin.
-- Per-user Google AI Studio (Gemini) API key saved automatically after a short debounce.
-- API keys are **encrypted server-side with AES-256-GCM** and stored in Supabase; they are not stored in localStorage.
-- Breakdown/regenerate/image API routes authenticate the current user and load the saved Gemini key server-side.
-- Configurable branding in `lib/branding.ts`.
-- Online deployment scaffold for Vercel/Netlify/any Node-compatible Next.js host + Supabase.
+## Features
+
+- Username/email + password login, Google OAuth, and admin approval workflow.
+- Per-user OpenAI API key saved automatically after a short debounce.
+- API keys are encrypted server-side with AES-256-GCM and stored in Supabase; they are not stored in localStorage.
+- Breakdown, regenerate, and image routes authenticate the user and load the saved OpenAI key server-side.
 - Upload a screenplay PDF directly, add named character photo references, and keep the master/scene reference workflow.
+- Character blocking keeps recurring characters in the same position across scenes and separates characters who appear together.
+- Video prompt duration is capped at 8 seconds.
 
 ## 1. Install
 
-```bash
-npm install
-npm run dev
-```
+Run npm install and npm run dev.
 
 ## 2. Supabase setup
 
 1. Create a Supabase project.
-2. In SQL Editor, run `supabase/schema.sql`.
-3. In Authentication → Providers, enable **Email** and **Google**.
-4. Configure the Google OAuth client in Google Cloud and add the Supabase callback URL shown by Supabase.
-5. Add your site URL and `/auth/callback` redirect URL in Supabase Auth URL configuration.
+2. In SQL Editor, run supabase/schema.sql.
+3. In Authentication → Providers, enable Email and Google.
+4. Configure Google OAuth in Supabase.
+5. Add your site URL and /auth/callback redirect URL in Supabase Auth URL configuration.
 
 ## 3. Environment variables
 
-Copy `.env.example` to `.env.local` and fill:
+Copy .env.example to .env.local and fill:
 
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` — server only; never expose it to the browser.
-- `ADMIN_EMAIL` — your bootstrap admin email.
-- `APP_ENCRYPTION_KEY` — 32-byte secret used to encrypt user Gemini keys.
-- `GEMINI_API_KEY` — optional server-only shared key; leave unset to use encrypted per-user keys.
+- NEXT_PUBLIC_SUPABASE_URL
+- NEXT_PUBLIC_SUPABASE_ANON_KEY
+- SUPABASE_SERVICE_ROLE_KEY — server only; never expose it to the browser.
+- ADMIN_EMAIL — your bootstrap admin email.
+- APP_ENCRYPTION_KEY — 32-byte secret used to encrypt user API keys.
+- OPENAI_API_KEY — optional server-only shared key; leave unset to use encrypted per-user keys.
 
-For production, set the same variables in your hosting provider's server environment.
+For production, set the same variables in the host dashboard.
 
 ## 4. First admin
 
-Set `ADMIN_EMAIL` to your own email before signing in. The server treats that account as an admin even if its database role is still `user`. Open `/admin`, then accept users and optionally promote them to admin.
+Set ADMIN_EMAIL to your own email before signing in. Open /admin to approve users.
 
-## 5. Branding
+## 5. API key behavior
 
-Edit:
+The user enters an OpenAI API key from the OpenAI API Platform. The browser sends it to /api/settings/api-key over HTTPS. The server encrypts it with AES-256-GCM and stores only ciphertext in user_secrets. Breakdown, regenerate, and image routes retrieve and decrypt it server-side. A previously saved Google AI Studio key is not used; enter an OpenAI API key to replace it.
 
-```text
-lib/branding.ts
-```
+OpenAI API usage and billing are separate from a ChatGPT subscription. Do not put a shared API key in client-side code. Per-user encrypted keys are the intended online deployment path.
 
-Change `APP_NAME`, `APP_SHORT_NAME`, `APP_LOGO_TEXT`, or `APP_LOGO_EMOJI`.
+## 6. PDFs and character photo assets
 
-To use an image logo, put it in `public/logo.png` and replace the logo JSX in the header with an `<img>` element.
+Upload a screenplay or story PDF (up to 2.5 MB) in Director Controls. The PDF is sent directly to the OpenAI Responses API to extract scene sources, then the app creates scene breakdowns and video/image prompts. When a PDF is selected, it takes priority over pasted script. The PDF itself is not saved with the browser draft; upload it again to process it again.
 
-## 6. API key behavior
+Add a character name and photo under Character Photo Assets. Up to five compressed photos are stored in this browser's IndexedDB, per signed-in account. The app sends matching photos to OpenAI during breakdown and regeneration as visual references. The total request size is limited to 4 MB.
 
-The user enters a Google AI Studio Gemini key once. The browser sends it to `/api/settings/api-key` over HTTPS. The server encrypts it with AES-256-GCM and stores only the ciphertext in `user_secrets`. Breakdown/regenerate/image routes retrieve and decrypt it server-side. Previously saved OpenAI keys are ignored; replace them with a Gemini key from Google AI Studio.
+On a scene's Image Prompt tab, select Generate Image from Character to create a still image from the current prompt and matching character photos using GPT Image 2.6 Sunburst. The generated image is shown in the tab and can be downloaded. It remains in the current browser session until downloaded. GPT Image API access may require organization verification.
 
-For a public website, do not put a shared Gemini API key in client-side code. Per-user encrypted keys are the intended online deployment path.
-
-
-## 7. PDFs and character photo assets
-
-Upload a screenplay or story PDF (up to 2.5 MB) in Director Controls. The PDF is sent inline to the Gemini API to extract scene sources, then the app creates scene breakdowns and video/image prompts. When a PDF is selected, it takes priority over the pasted script. Character photos remain saved locally and are available for image generation after breakdown. The PDF itself is not saved with the browser draft; upload it again to process it again.
-
-Add a character name and photo under Character Photo Assets. Up to five compressed photos are stored in this browser's IndexedDB, per signed-in account. The app sends these photos with breakdown/regenerate requests to Gemini as visual references for the matching named characters. The total request size is limited to 4 MB so the uploads work with common serverless hosting limits. Upload the same photos separately to Flow/Veo if you want those generators to use them as references. They are not uploaded to Supabase Storage.
-
-On a scene's Image Prompt tab, select **Generate Image from Character** to create a still image from the current prompt and matching character photos using Nano Banana 2.1. The generated image is shown in the tab and can be downloaded. It remains in the current browser session until downloaded; it is not added to the saved project/history.
-
-This integration calls the Gemini API and requires a Google AI Studio API key.
-## 8. Online deployment
+## 7. Online deployment
 
 Recommended stack:
 
 - Next.js
 - Supabase Auth + Postgres
-- Vercel or another Node-compatible host
-- Google AI Studio Gemini API
+- Vercel or another Node-compatible Next.js host
+- OpenAI API
 
-Set the environment variables in the host dashboard, run the Supabase SQL once, configure Google OAuth, then deploy.
+Set environment variables in the host dashboard, configure Supabase Auth, then deploy.
 
-## 9. Security notes
+## 8. Security notes
 
-- Never expose `SUPABASE_SERVICE_ROLE_KEY` or `APP_ENCRYPTION_KEY` to the client.
-- Use HTTPS in production.
-- Rotate encryption/API secrets if compromised.
-- Add rate limiting/WAF before opening the service publicly at scale.
-- Google OAuth still goes through Supabase; Google does not directly manage the app's approval flag.
+- Never expose SUPABASE_SERVICE_ROLE_KEY, APP_ENCRYPTION_KEY, or OPENAI_API_KEY to the browser.
