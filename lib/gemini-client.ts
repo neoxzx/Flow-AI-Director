@@ -53,6 +53,13 @@ export async function createStructuredResponse(options: StructuredResponseOption
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error: any = new Error(payload?.error?.message || `Gemini API request gagal (${response.status}).`);
+    if (response.status === 429) {
+      const details = Array.isArray(payload?.error?.details) ? payload.error.details : [];
+      const retry = details.find((detail: any) => typeof detail.retryDelay === 'string')?.retryDelay;
+      const reason = String(payload?.error?.message || '').split(options.apiKey).join('[key]').slice(0, 750);
+      error.message = ['Gemini membatasi permintaan untuk ' + options.model + ' (429).', reason,
+        retry ? 'Coba lagi setelah ' + retry + '.' : 'Cek batas model ini di Google AI Studio.'].filter(Boolean).join(' ');
+    }
     error.status = response.status;
     error.code = payload?.error?.status || payload?.error?.code;
     throw error;

@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const isGeminiKey = isGeminiApiKey(savedKey);
     return NextResponse.json({
       configured: !!process.env.GEMINI_API_KEY || isGeminiKey,
-      usesServerKey: !!process.env.GEMINI_API_KEY,
+      usesServerKey: !isGeminiKey && !!process.env.GEMINI_API_KEY,
       requiresGeminiKey: !!savedKey && !isGeminiKey && !process.env.GEMINI_API_KEY,
       updatedAt: data?.updated_at || null,
     });

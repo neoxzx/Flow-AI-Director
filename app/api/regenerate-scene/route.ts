@@ -154,11 +154,9 @@ VIDEO PROMPT FORMAT EXAMPLE:
     console.error(err);
     const message = clean(err?.message || 'Terjadi kesalahan saat regenerate scene.');
     const status=Number(err?.status||500);
-    if (status===401||/api.?key|unauth|401|permission|invalid.*key/i.test(message)) {
+    if (status === 429) return NextResponse.json({ error: message }, { status: 429 });
+    if (status === 401||/api.?key|unauth|401|permission|invalid.*key/i.test(message)) {
       return NextResponse.json({ error: 'Gemini API key tidak valid atau model tidak dapat diakses.', detail: message }, { status: 401 });
-    }
-    if (status===429||/quota|rate.?limit|429/i.test(message)) {
-      return NextResponse.json({ error: 'Kuota/rate limit Gemini tercapai. Tunggu sebentar lalu coba lagi.', detail: message }, { status: 429 });
     }
     return NextResponse.json({ error: message }, { status: status>=400&&status<600?status:500 });
   }

@@ -5,7 +5,7 @@ Next.js studio for script/pipeline breakdown into production-ready scene prompts
 ## Features
 
 - Username/email + password login, Google OAuth, and admin approval workflow.
-- Per-user Gemini API key saved automatically after a short debounce.
+- Per-user Gemini API key saved with the Simpan key button.
 - API keys are encrypted server-side with AES-256-GCM and stored in Supabase; they are not stored in localStorage.
 - Breakdown, regenerate, and image routes authenticate the user and load the saved Gemini key server-side.
 - Upload a screenplay PDF directly, add named character photo references, and keep the master/scene reference workflow.
@@ -33,7 +33,7 @@ Copy .env.example to .env.local and fill:
 - SUPABASE_SERVICE_ROLE_KEY — server only; never expose it to the browser.
 - ADMIN_EMAIL — your bootstrap admin email.
 - APP_ENCRYPTION_KEY — 32-byte secret used to encrypt user API keys.
-- GEMINI_API_KEY — optional server-only shared key; leave unset to use encrypted per-user keys.
+- GEMINI_API_KEY — optional server-only shared key; used when the user has no saved Gemini key.
 
 For production, set the same variables in the host dashboard.
 

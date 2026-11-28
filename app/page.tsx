@@ -111,12 +111,24 @@ export default function Home(){
     return changed?{...previous,scenes}:previous;
    });
   },[characterAssets,referenceImage,referenceMode,style]);
- useEffect(()=>{
-  if(!apiKeyLoaded || !apiKey.trim()) return;
-  setApiKeySaving(true);
-  const timer=setTimeout(async()=>{try{const r=await authFetch('/api/settings/api-key',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({apiKey:apiKey.trim()})});const result=await r.json().catch(()=>({}));setApiKeySaved(r.ok);if(r.ok){setApiKey('');setError('');toastMsg('Gemini API key tersimpan terenkripsi di server.');}else setError(result.error||'Gemini API key gagal disimpan.');}catch(e:any){setError(e.message||'Gemini API key gagal disimpan.');}finally{setApiKeySaving(false);}},800);
-  return ()=>clearTimeout(timer);
- },[apiKey,apiKeyLoaded]);
+ async function saveApiKey() {
+   if (!apiKey.trim() || apiKeySaving) return;
+   setApiKeySaving(true);
+   try {
+     const response = await authFetch('/api/settings/api-key', {
+       method: 'PUT', headers: {'Content-Type':'application/json'},
+       body: JSON.stringify({apiKey: apiKey.trim()})
+     });
+     const result = await response.json();
+     if (!response.ok) throw new Error(result.error || 'API key gagal disimpan.');
+     setApiKeySaved(true);
+     setApiKeyManagedByServer(false);
+     setApiKey('');
+     setError('');
+     toastMsg('Gemini API key tersimpan.');
+   } catch (e:any) { setError(e.message || 'API key gagal disimpan.'); }
+   finally { setApiKeySaving(false); }
+ }
  const scenes=data?.scenes||[]; const scene=scenes[selected]; const characterAssetSelection=selectCharacterAssetsForScene(scene,characterAssets); const matchingCharacterAssets=characterAssetSelection.assets;
  const duration=useMemo(()=>scenes.reduce((a,s)=>a+Number(s.duration_seconds||0),0),[scenes]);
   function updateScene(p:Partial<Scene>){
@@ -290,7 +302,7 @@ function toastMsg(x:string){setToast(x);setTimeout(()=>setToast(''),2200)}
   <main className="shell">
    <aside className="panel side"><div className="panel-head"><div><div className="eyebrow">Project</div><h3>Director Controls</h3></div><span className="status"><i className="dot"/> Ready</span></div><div className="side-content">
     <div className="field"><label>BREAKDOWN TITLE</label><input className="input" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Contoh: Anton — Finding Happiness"/></div>
-    <div className="field"><label>GEMINI API KEY — GOOGLE AI STUDIO</label><input className="input" type="password" disabled={apiKeyManagedByServer} value={apiKey} onChange={e=>{setError('' );setApiKey(e.target.value);setApiKeySaved(false)}} placeholder="Paste Gemini API key dari Google AI Studio…"/><div className="footer-note" style={{padding:'7px 0 0',border:0}}>{apiKeySaving?'⏳ Menyimpan terenkripsi…':apiKeyManagedByServer?'✓ Gemini API key sudah dikonfigurasi di server.':apiKeySaved?'✓ Gemini API key tersimpan terenkripsi di server.':'Buat Gemini API key di Google AI Studio lalu masukkan di sini.'}</div></div>
+    <div className="field"><label>GEMINI API KEY — GOOGLE AI STUDIO</label><input className="input" type="password" disabled={apiKeySaving} value={apiKey} onChange={e=>{setError('' );setApiKey(e.target.value)}} placeholder={apiKeySaved ? "••••••••  ·  Tempel key baru untuk mengganti" : "Paste Gemini API key dari Google AI Studio…"}/><button className="btn" onClick={saveApiKey} disabled={!apiKeyLoaded || !apiKey.trim() || apiKeySaving}>Simpan key</button><div className="footer-note" style={{padding:'7px 0 0',border:0}}>{apiKeySaving?'⏳ Menyimpan terenkripsi…':apiKey.trim()?'Klik Simpan key untuk memakai key ini.':apiKeyManagedByServer?'✓ Menggunakan API key server.':apiKeySaved?'✓ Gemini API key tersimpan terenkripsi di server.':'Buat Gemini API key di Google AI Studio lalu masukkan di sini.'}</div></div>
     <div className="field reference-card"><label>MASTER REFERENCE IMAGE</label><div className="reference-upload">{referenceImage?<><img src={referenceImage.dataUrl} alt="Reference"/><div className="reference-meta"><b>{referenceImage.name}</b><span>AI akan membaca karakter, wardrobe, wajah, properti, dan layout sebagai sumber acuan.</span><button className="btn danger" onClick={()=>setReferenceImage(null)}>Remove Reference</button></div></>:<label className="upload-drop"><input type="file" accept="image/*" onChange={e=>e.target.files?.[0]&&handleReference(e.target.files[0])} hidden/><b>{referenceBusy?'⏳ Memproses…':'＋ Upload gambar acuan'}</b><span>JPG / PNG / WEBP · dikompresi otomatis</span></label>}</div><div className="footer-note" style={{padding:'7px 0 0',border:0}}>Reference image dipakai sebagai visual source-of-truth. AI diarahkan menjaga identitas dan layout semaksimal mungkin; hasil generatif tetap tidak bisa dijamin 100% identik.</div><div className="field" style={{marginTop:9,marginBottom:0}}><label>REFERENCE MODE</label><select className="select" value={referenceMode} onChange={e=>setReferenceMode(e.target.value as 'strict'|'rebuild')}><option value="strict">Strict Lock — preserve character + set</option><option value="rebuild">Rebuild from Reference — adapt scene to reference</option></select></div></div>
     <div className="field reference-card"><label>CHARACTER PHOTO ASSETS ({characterAssets.length}/5)</label><div className="row"><input className="input" value={newCharacterName} onChange={e=>setNewCharacterName(e.target.value)} placeholder="Nama karakter, mis. Raka"/><label className="btn"><input type="file" accept="image/*" hidden disabled={assetBusy||characterAssets.length>=5} onChange={e=>{if(e.target.files?.[0])handleCharacterAsset(e.target.files[0]);e.target.value=''}}/>{assetBusy?'⏳ Memproses…':'＋ Upload Foto'}</label></div><div className="reference-asset-list">{characterAssets.map(asset=><div className="reference-mini" key={asset.id}><img src={asset.dataUrl} alt={asset.characterName}/><div><b>{asset.characterName}</b><span>{asset.name}</span></div><button className="btn danger" onClick={()=>removeCharacterAsset(asset.id)}>Remove</button></div>)}</div><div className="footer-note" style={{padding:'7px 0 0',border:0}}>Foto disimpan di browser ini dan dikirim ke Gemini saat breakdown. Untuk Flow/Veo, unggah foto yang sama di generator agar bisa dipakai sebagai referensi visual.</div></div><div className="field"><label>AI MODEL</label><select className="select" value={model} onChange={e=>setModel(e.target.value)}>{TEXT_MODELS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></div>
     <div className="field"><label>VISUAL GENRE</label><select className="select" value={genre} onChange={e=>setGenre(e.target.value)}><option>Cinematic realism</option><option>Commercial</option><option>Documentary</option><option>Anime-inspired</option><option>Stylized 3D</option></select></div>
@@ -298,7 +310,7 @@ function toastMsg(x:string){setToast(x);setTimeout(()=>setToast(''),2200)}
     <div className="field"><label>CAMERA LANGUAGE</label><select className="select" value={camera} onChange={e=>setCamera(e.target.value)}><option>Cinematic controlled</option><option>Handheld documentary</option><option>Dynamic commercial</option><option>Static composed</option></select></div>
     <div className="field"><label>GLOBAL STYLE</label><select className="select" value={style} onChange={e=>setStyle(e.target.value)}><option>Cinematic realism</option><option>Soft natural light</option><option>High contrast film</option><option>Clean studio</option></select></div>
     <label className="check" style={{display:'flex',gap:8,alignItems:'center',marginBottom:12}}><input type="checkbox" checked={bypass} onChange={e=>setBypass(e.target.checked)}/> Bypass voice global</label>
-    <button className="btn primary" style={{width:'100%',padding:12}} disabled={busy} onClick={run}>{busy?'⏳ ANALYZING PIPELINE…':'🚀 EXECUTE BREAKDOWN'}</button>{error&&<div className="error">{error}</div>}
+    <button className="btn primary" style={{width:'100%',padding:12}} disabled={busy || apiKeySaving || !!apiKey.trim()} onClick={run}>{busy?'⏳ ANALYZING PIPELINE…':'🚀 EXECUTE BREAKDOWN'}</button>{error&&<div className="error">{error}</div>}
    </div></aside>
    <section className="panel main"><div className="hero"><div><div className="eyebrow">Input → AI Breakdown → Shot Pipeline</div><h1>Bedah Naskah</h1><p>Paste pipeline <b>SCENE → VISUAL → AUDIO</b>. Sistem menjaga urutan, visual, dan dialog asli, lalu membatasi setiap prompt video maksimal 8 detik.</p></div><div className="hero-actions"><button className="btn" onClick={()=>setScript(starter)}>Load demo</button><button className="btn" onClick={download} disabled={!data}>Export JSON</button></div></div>
     <div className="stats"><div className="stat"><b>{scenes.length}</b><span>SHOTS / SCENES</span></div><div className="stat"><b>{duration.toFixed(1)}s</b><span>EST. DURATION</span></div><div className="stat"><b>{data?.project?.genre||'—'}</b><span>GENRE</span></div><div className="stat"><b>{data?Math.round((scenes.reduce((a,s)=>a+s.confidence,0)/Math.max(1,scenes.length))*100)+'%':'—'}</b><span>AI CONFIDENCE</span></div></div>

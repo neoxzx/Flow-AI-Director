@@ -454,11 +454,9 @@ export async function POST(request: NextRequest) {
     console.error(error);
     const message = clean(error?.message || 'Server error');
     const status = Number(error?.status || 500);
+    if (status === 429) return NextResponse.json({ error: message }, { status: 429 });
     if (status === 401 || /api.?key|unauth|permission|invalid.*key/i.test(message)) {
       return NextResponse.json({ error: 'Gemini API key tidak valid atau akses model ditolak.', detail: message }, { status: 401 });
-    }
-    if (status === 429 || /quota|rate.?limit/i.test(message)) {
-      return NextResponse.json({ error: 'Kuota atau rate limit Gemini tercapai. Coba lagi beberapa saat.', detail: message }, { status: 429 });
     }
     if (status === 413) return NextResponse.json({ error: message }, { status: 413 });
     if (status === 400 || /schema|response.?format|invalid argument/i.test(message)) {
