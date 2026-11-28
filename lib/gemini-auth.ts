@@ -1,5 +1,6 @@
 import { getSupabaseAdmin, getUserFromBearer } from './supabase-server';
 import { decryptSecret } from './secret-vault';
+import { isGeminiApiKey } from './gemini-key';
 
 export async function requireApprovedUser(request: Request) {
   const user = await getUserFromBearer(request);
@@ -19,6 +20,6 @@ export async function getGeminiApiKeyForUser(request: Request) {
   if (error) throw Object.assign(new Error(error.message), { status: 500 });
   if (!data?.encrypted_api_key) throw Object.assign(new Error('API_KEY_REQUIRED'), { status: 400 });
   const apiKey = decryptSecret(data.encrypted_api_key);
-  if (!apiKey.startsWith('AIza')) throw Object.assign(new Error('API_KEY_REQUIRED'), { status: 400 });
+  if (!isGeminiApiKey(apiKey)) throw Object.assign(new Error('API_KEY_REQUIRED'), { status: 400 });
   return { apiKey, user, profile, supabase };
 }

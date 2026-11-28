@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, getUserFromBearer } from '@/lib/supabase-server';
 import { decryptSecret, encryptSecret } from '@/lib/secret-vault';
+import { isGeminiApiKey } from '@/lib/gemini-key';
 
 export async function GET(request: Request) {
   try {
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
     const { data, error } = await admin.from('user_secrets').select('encrypted_api_key,updated_at').eq('user_id', user.id).maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     const savedKey = data?.encrypted_api_key ? decryptSecret(data.encrypted_api_key) : '';
-    const isGeminiKey = savedKey.startsWith('AIza');
+    const isGeminiKey = isGeminiApiKey(savedKey);
     return NextResponse.json({
       configured: !!process.env.GEMINI_API_KEY || isGeminiKey,
       usesServerKey: !!process.env.GEMINI_API_KEY,
@@ -28,7 +29,7 @@ export async function PUT(request: Request) {
     const { apiKey } = await request.json();
     const value = String(apiKey || '').trim();
     if (!value) return NextResponse.json({ error: 'API key kosong.' }, { status: 400 });
-    if (!value.startsWith('AIza')) return NextResponse.json({ error: 'Masukkan Gemini API key dari Google AI Studio. Key biasanya diawali AIza.' }, { status: 400 });
+    if (!isGeminiApiKey(value)) return NextResponse.json({ error: 'Masukkan Gemini API key dari Google AI Studio. Key baru biasanya diawali AQ., sedangkan format lama diawali AIza.' }, { status: 400 });
     const admin = getSupabaseAdmin();
     const encrypted = encryptSecret(value);
     const { error } = await admin.from('user_secrets').upsert({ user_id: user.id, encrypted_api_key: encrypted, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
