@@ -81,7 +81,7 @@ NON-NEGOTIABLE RULES:
 3. Never rewrite, translate, shorten, omit, reorder, or paraphrase original dialogue/audio. Fit the exact original words within the scene duration using a clear, brisk natural pace if needed; never extend the clip beyond 8 seconds.
 4. Never invent plot events, characters, props, locations, or actions that are not supported by the scene.
 5. Improve camera, shot type, lens language inside camera, action staging, lighting, mood, continuity, and Veo/Flow prompt quality.
-6. Preserve the current character positions exactly. They are director-controlled blocking and must not be moved during regeneration.
+6. Preserve the current character positions exactly. They are director-controlled blocking and must not be moved during regeneration. Every distinct character in the scene must have a unique anchor; recurring characters keep the same anchor across all scenes.
 7. Keep continuity with the previous and next scene when supplied.
 8. Generate BOTH veo_prompt and image_prompt using the exact section structures requested below.
 9. The veo_prompt must explicitly respect the current character positions.
