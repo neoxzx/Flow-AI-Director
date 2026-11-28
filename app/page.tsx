@@ -15,6 +15,15 @@ type Data={project:any;global:any;scenes:Scene[]};
 type HistoryItem={id:string;title:string;createdAt:string;model:string;script:string;pdfFileName?:string;options:any;data:Data;breakdownPrompt?:string;referenceImage?:{dataUrl:string;name:string;mimeType:string}|null};
 type UploadedPdf={name:string;dataUrl:string;size:number};
 
+async function readSceneResponse(response: Response) {
+  let result;
+  try { result = await response.json(); } catch { /* Hosting errors can be plain text. */ }
+  if (result && typeof result === 'object' && !Array.isArray(result)) return result;
+  if (response.status === 504) throw new Error('Server kehabisan waktu. Coba breakdown dengan lebih sedikit scene.');
+  if (response.status === 413) throw new Error('Upload terlalu besar. Kurangi ukuran PDF atau foto karakter.');
+  throw new Error(`Server mengembalikan respons yang tidak bisa dibaca (HTTP ${response.status}). Coba lagi. Jika berulang, cek log deployment.`);
+}
+
 function normalizeSceneDurations(data:Data|null,options:any={}):Data|null{
  if(!data||!Array.isArray(data.scenes))return data;
  const stableScenes=stabilizeCharacterBlocking(data.scenes);
@@ -265,7 +274,7 @@ async function generateImageFromCharacter(){
     toastMsg('Gambar scene berhasil dibuat dari foto karakter.');
   }catch(error:any){setImageError({sceneId:scene.id,message:error.message||'Gagal membuat gambar dari foto karakter.'})}finally{setImageGenerating(false)}
 }
-async function run(){setBusy(true);setError('');try{const useImageReferences=!pdfFile;const payload={script:pdfFile?'':script,title,model,pdfFile,characterAssets:useImageReferences?characterAssets:[],referenceImage:useImageReferences?referenceImage:null,options:{genre,dialogue,action,camera,style,bypassVoice:bypass,referenceImageProvided:useImageReferences&&!!referenceImage,referenceMode}};if(new Blob([JSON.stringify(payload)]).size>4*1024*1024)throw new Error('Ukuran total upload maksimal 4 MB. Kurangi ukuran PDF atau foto.');const r=await authFetch('/api/breakdown',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const j=await r.json();if(!r.ok)throw new Error(j.error||'Gagal');const normalizedData=normalizeSceneDurations(j.data,{style,referenceImageProvided:!!referenceImage,referenceMode,characterAssets});setData(normalizedData);setGeneratedImage(null);setSelected(0);setTab('Overview');if(j.failures?.length){setError(`Sebagian scene memakai fallback: ${j.failures.map((x:any)=>`Scene ${x.scene_number}: ${x.finishReason||x.error||'gagal'}`).join(' | ')}`)}const item:HistoryItem={id:crypto.randomUUID(),title:title.trim()||j.data?.project?.title||'Untitled Breakdown',createdAt:new Date().toISOString(),model,script:pdfFile?'':script,pdfFileName:pdfFile?.name,options:{genre,dialogue,action,camera,style,bypassVoice:bypass,referenceMode},data:normalizedData||j.data,breakdownPrompt:j.breakdown_prompt,referenceImage};const next=[item,...history].slice(0,30);setHistory(next);localStorage.setItem('flow-director-history',JSON.stringify(next));toastMsg(j.failures?.length ? `Breakdown selesai; ${j.failures.length} scene fallback. Cek detail.` : 'Breakdown selesai dan masuk History.')}catch(e:any){setError(e.message||'Gagal memproses.')}finally{setBusy(false)}}
+async function run(){setBusy(true);setError('');try{const useImageReferences=!pdfFile;const payload={script:pdfFile?'':script,title,model,pdfFile,characterAssets:useImageReferences?characterAssets:[],referenceImage:useImageReferences?referenceImage:null,options:{genre,dialogue,action,camera,style,bypassVoice:bypass,referenceImageProvided:useImageReferences&&!!referenceImage,referenceMode}};if(new Blob([JSON.stringify(payload)]).size>4*1024*1024)throw new Error('Ukuran total upload maksimal 4 MB. Kurangi ukuran PDF atau foto.');const r=await authFetch('/api/breakdown',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const j=await readSceneResponse(r);if(!r.ok)throw new Error(j.error||'Gagal');const normalizedData=normalizeSceneDurations(j.data,{style,referenceImageProvided:!!referenceImage,referenceMode,characterAssets});setData(normalizedData);setGeneratedImage(null);setSelected(0);setTab('Overview');if(j.failures?.length){setError(`Sebagian scene memakai fallback: ${j.failures.map((x:any)=>`Scene ${x.scene_number}: ${x.finishReason||x.error||'gagal'}`).join(' | ')}`)}const item:HistoryItem={id:crypto.randomUUID(),title:title.trim()||j.data?.project?.title||'Untitled Breakdown',createdAt:new Date().toISOString(),model,script:pdfFile?'':script,pdfFileName:pdfFile?.name,options:{genre,dialogue,action,camera,style,bypassVoice:bypass,referenceMode},data:normalizedData||j.data,breakdownPrompt:j.breakdown_prompt,referenceImage};const next=[item,...history].slice(0,30);setHistory(next);localStorage.setItem('flow-director-history',JSON.stringify(next));toastMsg(j.failures?.length ? `Breakdown selesai; ${j.failures.length} scene fallback. Cek detail.` : 'Breakdown selesai dan masuk History.')}catch(e:any){setError(e.message||'Gagal memproses.')}finally{setBusy(false)}}
  async function regenerateScene(){
   if(!scene||regenerating)return;
   setRegenerating(true); setError('');
@@ -276,7 +285,7 @@ async function run(){setBusy(true);setError('');try{const useImageReferences=!pd
      };
      if(new Blob([JSON.stringify(payload)]).size>4*1024*1024)throw new Error('Ukuran total upload maksimal 4 MB. Kurangi ukuran foto.');
      const r=await authFetch('/api/regenerate-scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const j=await r.json();
+    const j=await readSceneResponse(r);
     if(!r.ok){
       const detail=[j.error,j.finishReason&&`Finish: ${j.finishReason}`,j.finishMessage].filter(Boolean).join(' · ');
       throw new Error(detail||'Gagal regenerate scene.');
