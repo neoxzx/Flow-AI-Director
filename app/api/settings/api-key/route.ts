@@ -9,7 +9,9 @@ export async function GET(request: Request) {
     const admin = getSupabaseAdmin();
     const { data, error } = await admin.from('user_secrets').select('encrypted_api_key,updated_at').eq('user_id', user.id).maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ configured: !!data?.encrypted_api_key, updatedAt: data?.updated_at || null, apiKey: data?.encrypted_api_key ? decryptSecret(data.encrypted_api_key) : '' });
+    const savedKey = data?.encrypted_api_key ? decryptSecret(data.encrypted_api_key) : '';
+    const oldGoogleKey = savedKey.startsWith('AIza');
+    return NextResponse.json({ configured: !!savedKey && !oldGoogleKey, requiresOpenAIKey: oldGoogleKey, updatedAt: data?.updated_at || null, apiKey: oldGoogleKey ? '' : savedKey });
   } catch (e: any) { return NextResponse.json({ error: e?.message || 'Failed to load API key.' }, { status: 500 }); }
 }
 

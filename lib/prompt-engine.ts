@@ -92,5 +92,20 @@ export function buildProductionPrompts(scene: any, options: any = {}, sourceDial
 
   const image = `[VISUAL]\nFraming: STRICTLY A ${shot.toUpperCase()}, ${camera.toUpperCase()} of ${characterLine}.\nBlocking: strictly anchored ${blocking}\nStyle: ${style}.\nSetting: ${setting}\nBackground: ${background}\nLighting: ${lighting}\n\n[TECH]\n🚨 CRITICAL MANDATE: Use the exact uploaded reference image as the strict structural base.\n${referenceLock} Lock the character identity, clothing, faces, props, camera composition, and environment layout perfectly to the reference. Preserve every director-controlled character anchor. Ensure the image is completely free of any text or typography.\n\n[NEGATIVE]\n${ROBUST_NEGATIVE}`;
 
-  return { video, image, anchors };
+  const characterAssets = Array.isArray(options.characterAssets) ? options.characterAssets : [];
+  const characterReferenceNotes = characterAssets
+    .filter((asset: any) => cleanPrompt(asset?.characterName) && cleanPrompt(asset?.name) && allNames.some((name) => name.toLowerCase() === cleanPrompt(asset.characterName).toLowerCase()))
+    .map((asset: any) => `${cleanPrompt(asset.characterName)}: uploaded character reference photo (${cleanPrompt(asset.name)}). Preserve this character's identity and appearance; do not introduce the person from the photo as an extra character.`)
+    .join(' ');
+  const characterReferenceBlock = characterReferenceNotes
+    ? `CHARACTER REFERENCE PHOTOS: ${characterReferenceNotes}`
+    : '';
+  const videoWithCharacterReferences = characterReferenceBlock
+    ? video.replace('[TECH]\n', `[TECH]\n${characterReferenceBlock}\n`)
+    : video;
+  const imageWithCharacterReferences = characterReferenceBlock
+    ? image.replace('[TECH]\n', `[TECH]\n${characterReferenceBlock}\n`)
+    : image;
+
+  return { video: videoWithCharacterReferences, image: imageWithCharacterReferences, anchors };
 }
