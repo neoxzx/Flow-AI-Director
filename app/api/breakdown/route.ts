@@ -298,7 +298,7 @@ export async function POST(request: NextRequest) {
       const prompt = [
         'Analyze one production scene. Preserve the source fields exactly and return structured fields for cinematography, character detection, horizontal blocking, continuity, and mood.',
         'Never rewrite or translate dialogue. Do not invent plot events, characters, props, or locations unsupported by the source.',
-        'List every character clearly present or explicitly named. Use only these positions: far left, mid left, center, mid right, far right.',
+        'List every character clearly present or explicitly named. Give every distinct character a unique position within this scene; no two characters may share an anchor. Keep recurring characters on their established anchor from earlier scenes. Use only these positions: far left, mid left, center, mid right, far right.',
         'Every named speaker must appear in dialogue_anchors with their exact source dialogue, position, delivery, and what they are doing while speaking.',
         'Infer framing, shot type, camera movement, lighting, staging, and location details from the source. Preserve original visuals and dialogue exactly. Keep the requested clip duration at or below 8 seconds.',
         'Reference photos are visual references only. Use a character photo only for the matching named character; never add a person shown in a photo as a new character.',
@@ -412,6 +412,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const globallyStabilizedScenes = stabilizeCharacterBlocking(scenes);
+    scenes.splice(0, scenes.length, ...globallyStabilizedScenes);
+    for (const scene of scenes) {
+      const generated = buildProductionPrompts(scene, { ...options, referenceImageProvided: !!referenceImage, characterAssets }, extractDialogueAnchors(scene.audio || ''));
+      scene.dialogue_anchors = generated.anchors;
+      scene.veo_prompt = generated.video;
+      scene.image_prompt = generated.image;
+      scene.negative_prompt = ROBUST_NEGATIVE;
+    }
+
     const totalDuration = scenes.reduce((sum, scene) => sum + Number(scene.duration_seconds || 0), 0);
     const data = {
       project: {
@@ -424,9 +434,9 @@ export async function POST(request: NextRequest) {
       },
       global: {
         style_bible: options.style || 'Cinematic realism',
-        character_bible: 'Characters are preserved from the source pipeline. Every recurring character keeps one global horizontal screen anchor across all scenes.',
+        character_bible: 'Characters are preserved from the source pipeline. Every recurring character keeps one global horizontal screen anchor across all scenes; characters sharing a scene use distinct anchors.',
         location_bible: 'Locations are preserved from source descriptions.',
-        continuity_rules: ['Preserve recurring character identity, wardrobe and props.', 'Keep each recurring character on the same horizontal blocking anchor in every scene.', 'Respect scene order and keep every clip at or below 8 seconds.'],
+        continuity_rules: ['Preserve recurring character identity, wardrobe and props.', 'Keep each recurring character on the same horizontal blocking anchor in every scene.', 'Characters sharing a scene must use distinct horizontal anchors.', 'Respect scene order and keep every clip at or below 8 seconds.'],
         negative_rules: ['No extra characters.', 'No wardrobe or prop drift.', 'No text artifacts.'],
       },
       scenes,
