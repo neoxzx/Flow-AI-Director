@@ -147,7 +147,7 @@ function normalizeExtractedSources(value: any): ParsedScene[] {
   return scenes;
 }
 
-async function extractPdfScenes(apiKey: string, model: string, pdfFile: any, options: any) {
+async function extractPdfScenes(apiKey: string, model: string, pdfFile: any, options: any, timeoutMs: number) {
   const filePart = parsePdfDataUrl(pdfFile?.dataUrl, pdfFile?.name);
   const content: any[] = [
     filePart,
@@ -164,11 +164,12 @@ async function extractPdfScenes(apiKey: string, model: string, pdfFile: any, opt
     schemaName: 'scene_sources',
     schema: sceneSourcesSchema,
     maxOutputTokens: 8192,
+    timeoutMs,
   });
   return normalizeExtractedSources(parseJsonOutput(response.text));
 }
 
-async function extractTextScenes(apiKey: string, model: string, script: string, options: any) {
+async function extractTextScenes(apiKey: string, model: string, script: string, options: any, timeoutMs: number) {
   const response = await createStructuredResponse({
     apiKey,
     model,
@@ -180,6 +181,7 @@ async function extractTextScenes(apiKey: string, model: string, script: string, 
     schemaName: 'scene_sources',
     schema: sceneSourcesSchema,
     maxOutputTokens: 8192,
+    timeoutMs,
   });
   return normalizeExtractedSources(parseJsonOutput(response.text));
 }
@@ -240,6 +242,8 @@ function fallbackScene(source: ParsedScene, options: any, referenceImageProvided
 
 export async function POST(request: NextRequest) {
   const started = Date.now();
+  const deadline = started + 50000;
+  const remainingTime = () => Math.max(1000, deadline - Date.now() - 2000);
   try {
     const contentLength = Number(request.headers.get('content-length') || 0);
     if (contentLength > MAX_REQUEST_BYTES) return NextResponse.json({ error: 'Ukuran total upload maksimal 4 MB. Kurangi ukuran PDF atau foto.' }, { status: 413 });
@@ -273,9 +277,9 @@ export async function POST(request: NextRequest) {
       : '';
 
     let parsed = pdfFile?.dataUrl
-      ? await extractPdfScenes(apiKey, model, pdfFile, options)
+      ? await extractPdfScenes(apiKey, model, pdfFile, options, remainingTime())
       : parsePipeline(script);
-    if (!parsed.length && script) parsed = await extractTextScenes(apiKey, model, script, options);
+    if (!parsed.length && script) parsed = await extractTextScenes(apiKey, model, script, options, remainingTime());
     if (!parsed.length) {
       return NextResponse.json({ error: 'Pipeline tidak terbaca. Gunakan format SCENE X (durasi) VISUAL: ... | AUDIO: ... atau upload PDF.' }, { status: 400 });
     }
@@ -334,6 +338,7 @@ export async function POST(request: NextRequest) {
         content.push(...imageContent(asset.dataUrl, 'CHARACTER REFERENCE PHOTO for ' + asset.characterName + ': ' + asset.name + '. Apply only to this named character.'));
       });
       try {
+        if (Date.now() >= deadline - 3000) throw new Error('Batas waktu breakdown hampir tercapai.');
         const response = await createStructuredResponse({
           apiKey,
           model,
@@ -342,6 +347,7 @@ export async function POST(request: NextRequest) {
           schemaName: 'scene_analysis',
           schema: sceneAnalysisSchema,
           maxOutputTokens: 4096,
+          timeoutMs: remainingTime(),
         });
         const result: any = parseJsonOutput(response.text);
         result.id = 'scene-' + String(source.scene_number).padStart(3, '0');
@@ -465,3 +471,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: status >= 400 && status < 600 ? status : 500 });
   }
 }
+
