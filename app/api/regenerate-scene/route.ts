@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { regenerateSceneSchema } from '@/lib/regenerate-schema';
 import { POSITIONS, ROBUST_NEGATIVE, buildProductionPrompts, extractDialogueAnchors, fitSceneDuration } from '@/lib/prompt-engine';
-import { getOpenAIApiKeyForUser } from '@/lib/openai-auth';
-import { createStructuredResponse, parseJsonOutput } from '@/lib/openai-client';
+import { DEFAULT_TEXT_MODEL, isTextModel } from '@/lib/gemini-models';
+import { getGeminiApiKeyForUser } from '@/lib/gemini-auth';
+import { createStructuredResponse, parseJsonOutput } from '@/lib/gemini-client';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -53,12 +54,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     if(Buffer.byteLength(JSON.stringify(body),'utf8')>4*1024*1024)return NextResponse.json({error:'Ukuran total upload maksimal 4 MB. Kurangi ukuran foto.'},{status:413});
     let apiKey = '';
-    try { apiKey = (await getOpenAIApiKeyForUser(req)).apiKey; } catch (authErr:any) { const status=Number(authErr?.status||500); const msg=authErr?.message; const map:any={AUTH_REQUIRED:'Login diperlukan.',ACCOUNT_PENDING:'Akun belum disetujui admin.',API_KEY_REQUIRED:'OpenAI API key belum tersimpan. Masukkan API key OpenAI API Platform.'}; return NextResponse.json({error:map[msg]||msg||'Authentication failed.'},{status}); }
-    const model = clean(body.model || 'gpt-6.2-sol');
-    const allowedModels = new Set(['gpt-6.2-sol','gpt-6.2-astra','gpt-6.1-terra','gpt-6-luna']);
+    try { apiKey = (await getGeminiApiKeyForUser(req)).apiKey; } catch (authErr:any) { const status=Number(authErr?.status||500); const msg=authErr?.message; const map:any={AUTH_REQUIRED:'Login diperlukan.',ACCOUNT_PENDING:'Akun belum disetujui admin.',API_KEY_REQUIRED:'Gemini API key belum tersimpan. Masukkan API key Google AI Studio.'}; return NextResponse.json({error:map[msg]||msg||'Authentication failed.'},{status}); }
+    const model = clean(body.model || DEFAULT_TEXT_MODEL);
     const scene = body.scene;
     if (!scene?.scene_number) return NextResponse.json({ error: 'Scene yang akan diregenerate tidak valid.' }, { status: 400 });
-    if (!allowedModels.has(model)) return NextResponse.json({ error: 'Model OpenAI tidak tersedia. Pilih model dari daftar.' }, { status: 400 });
+    if (!isTextModel(model)) return NextResponse.json({ error: 'Model Gemini tidak tersedia. Pilih model dari daftar.' }, { status: 400 });
     const previousScene = body.previousScene || null;
     const nextScene = body.nextScene || null;
     const options = body.options || {};
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
     const global = body.global || {};
     const dialogueSpeakers = [...new Set(extractDialogueAnchors(clean(scene.audio || '')).map(x => x.speaker))];
 
-    if (!apiKey) return NextResponse.json({ error: 'OpenAI API key belum diisi.' }, { status: 400 });
+    if (!apiKey) return NextResponse.json({ error: 'Gemini API key belum diisi.' }, { status: 400 });
 
     const prompt = `You are a senior film director and generative-video prompt designer. REGENERATE ONLY ONE SCENE.
 
@@ -155,10 +155,10 @@ VIDEO PROMPT FORMAT EXAMPLE:
     const message = clean(err?.message || 'Terjadi kesalahan saat regenerate scene.');
     const status=Number(err?.status||500);
     if (status===401||/api.?key|unauth|401|permission|invalid.*key/i.test(message)) {
-      return NextResponse.json({ error: 'OpenAI API key tidak valid atau model tidak dapat diakses.', detail: message }, { status: 401 });
+      return NextResponse.json({ error: 'Gemini API key tidak valid atau model tidak dapat diakses.', detail: message }, { status: 401 });
     }
     if (status===429||/quota|rate.?limit|429/i.test(message)) {
-      return NextResponse.json({ error: 'Kuota/rate limit OpenAI tercapai. Tunggu sebentar lalu coba lagi.', detail: message }, { status: 429 });
+      return NextResponse.json({ error: 'Kuota/rate limit Gemini tercapai. Tunggu sebentar lalu coba lagi.', detail: message }, { status: 429 });
     }
     return NextResponse.json({ error: message }, { status: status>=400&&status<600?status:500 });
   }

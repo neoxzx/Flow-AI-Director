@@ -1,6 +1,6 @@
 import { getSupabaseAdmin, getUserFromBearer } from './supabase-server';
 import { decryptSecret } from './secret-vault';
-import { isOpenAIApiKey } from './openai-key';
+import { isGeminiApiKey } from './gemini-key';
 
 export async function requireApprovedUser(request: Request) {
   const user = await getUserFromBearer(request);
@@ -13,13 +13,13 @@ export async function requireApprovedUser(request: Request) {
   return { user, profile, supabase };
 }
 
-export async function getOpenAIApiKeyForUser(request: Request) {
+export async function getGeminiApiKeyForUser(request: Request) {
   const { user, profile, supabase } = await requireApprovedUser(request);
-  if (process.env.OPENAI_API_KEY) return { apiKey: process.env.OPENAI_API_KEY, user, profile, supabase };
+  if (process.env.GEMINI_API_KEY) return { apiKey: process.env.GEMINI_API_KEY, user, profile, supabase };
   const { data, error } = await supabase.from('user_secrets').select('encrypted_api_key').eq('user_id', user.id).maybeSingle();
   if (error) throw Object.assign(new Error(error.message), { status: 500 });
   if (!data?.encrypted_api_key) throw Object.assign(new Error('API_KEY_REQUIRED'), { status: 400 });
   const apiKey = decryptSecret(data.encrypted_api_key);
-  if (!isOpenAIApiKey(apiKey)) throw Object.assign(new Error('API_KEY_REQUIRED'), { status: 400 });
+  if (!isGeminiApiKey(apiKey)) throw Object.assign(new Error('API_KEY_REQUIRED'), { status: 400 });
   return { apiKey, user, profile, supabase };
 }
