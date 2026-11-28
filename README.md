@@ -71,6 +71,10 @@ Upload a screenplay or story PDF (up to 3 MB) in Director Controls. The PDF is s
 
 Add a character name and photo under Character Photo Assets. Up to five compressed photos are stored in this browser's IndexedDB, per signed-in account. The app sends these photos with breakdown/regenerate requests to OpenAI as visual references for the matching named characters. The total request size is limited to 4 MB so the uploads work with common serverless hosting limits. Upload the same photos separately to Flow/Veo if you want those generators to use them as references. They are not uploaded to Supabase Storage.
 
+On a scene's Image Prompt tab, select **Generate Image from Character** to create a still image from the current prompt and matching character photos. The generated image is shown in the tab and can be downloaded as PNG. It remains in the current browser session until downloaded; it is not added to the saved project/history.
+
+GPT Image access may require organization verification in the OpenAI API account.
+
 This integration calls the OpenAI API and requires an OpenAI API key.
 ## 8. Online deployment
 
