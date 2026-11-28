@@ -52,13 +52,17 @@ export async function POST(request: NextRequest) {
     if (!imagePrompt) return NextResponse.json({ error: 'Image Prompt scene ini masih kosong.' }, { status: 400 });
     if (imagePrompt.length > 30000) return NextResponse.json({ error: 'Image Prompt terlalu panjang.' }, { status: 413 });
     const characterAssets = readCharacterAssets(body.characterAssets);
+    const hasExactAssetMatch = body.assetMatchMode !== 'general';
+    const referenceGuidance = hasExactAssetMatch
+      ? 'Use each attached photo only as the identity and appearance reference for the character with the same name. Keep that character recognizable and consistent; do not add people from reference photos as extra characters.'
+      : 'The saved photo labels may not match scene names exactly. Use the attached photos as identity and appearance references for the closest corresponding character or characters already described in the scene prompt. If only one photo is attached, use it for the primary character. Do not add people from reference photos as extra characters.';
 
     const auth = await getOpenAIKeyForUser(request);
     const content: any[] = [{
       type: 'input_text',
       text: [
         'Create one finished still image from the IMAGE PROMPT below.',
-        'Use each attached photo only as the identity and appearance reference for the named character shown with that photo. Keep that character recognizable and consistent; do not add people from reference photos as extra characters.',
+        referenceGuidance,
         'Compose a new scene that follows the prompt rather than copying the reference-photo pose or background. Preserve the described story, wardrobe, character positions, and environment. Do not add text, captions, logos, or watermarks.',
         '',
         'IMAGE PROMPT:',
