@@ -43,7 +43,7 @@ export async function createStructuredResponse(options: StructuredResponseOption
       },
       generation_config: {
         max_output_tokens: options.maxOutputTokens ?? 8192,
-        thinking_level: 'low',
+        thinking_level: options.model === 'gemini-4-argon' ? 'high' : 'low',
       },
     }),
   });

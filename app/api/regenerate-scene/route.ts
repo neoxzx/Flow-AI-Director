@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     let apiKey = '';
     try { apiKey = (await getGeminiApiKeyForUser(req)).apiKey; } catch (authErr:any) { const status=Number(authErr?.status||500); const msg=authErr?.message; const map:any={AUTH_REQUIRED:'Login diperlukan.',ACCOUNT_PENDING:'Akun belum disetujui admin.',API_KEY_REQUIRED:'Gemini API key belum tersimpan. Masukkan API key Google AI Studio.'}; return NextResponse.json({error:map[msg]||msg||'Authentication failed.'},{status}); }
     const model = clean(body.model || 'gemini-4-hydrogen');
-    const allowedModels = new Set(['gemini-4-hydrogen','gemini-4-carbon','gemini-4-neon','gemini-3.8-flash']);
+    const allowedModels = new Set(['gemini-4-hydrogen','gemini-4-carbon','gemini-4-neon','gemini-4-argon','gemini-3.8-flash']);
     const scene = body.scene;
     if (!scene?.scene_number) return NextResponse.json({ error: 'Scene yang akan diregenerate tidak valid.' }, { status: 400 });
     if (!allowedModels.has(model)) return NextResponse.json({ error: 'Model Gemini tidak tersedia. Pilih model dari daftar.' }, { status: 400 });

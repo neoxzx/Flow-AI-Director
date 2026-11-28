@@ -7,7 +7,7 @@ import { sceneAnalysisSchema } from '@/lib/analysis-schema';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-3.8-flash']);
+const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-4-argon', 'gemini-3.8-flash']);
 const MAX_PDF_BYTES = 2.5 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const MAX_ASSET_BYTES = 2 * 1024 * 1024;
