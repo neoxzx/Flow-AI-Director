@@ -21,6 +21,7 @@ function imagePart(dataUrl: unknown) {
 
 function normalizeScene(scene: any, source: any) {
   const positions = Array.isArray(source.character_positions) ? source.character_positions : [];
+  const positionByCharacter = new Map(positions.map((p: any) => [String(p.character || '').trim().replace(/\s+/g, ' ').toLowerCase(), p.position]));
   return {
     ...scene,
     id: source.id,
@@ -40,7 +41,7 @@ function normalizeScene(scene: any, source: any) {
       blocking_note: String(p.blocking_note || ''),
       locked: p.locked !== false
     })),
-    dialogue_anchors: Array.isArray(scene.dialogue_anchors) ? scene.dialogue_anchors.map((d:any)=>({speaker:String(d.speaker||''),position:POSITIONS.includes(d.position)?d.position:'center',dialogue:String(d.dialogue||''),delivery:String(d.delivery||'natural'),speaking_action:String(d.speaking_action||'')})).filter((d:any)=>d.speaker) : [],
+    dialogue_anchors: Array.isArray(scene.dialogue_anchors) ? scene.dialogue_anchors.map((d:any)=>({speaker:String(d.speaker||''),position:positionByCharacter.get(String(d.speaker||'').trim().replace(/\s+/g,' ').toLowerCase())||(POSITIONS.includes(d.position)?d.position:'center'),dialogue:String(d.dialogue||''),delivery:String(d.delivery||'natural'),speaking_action:String(d.speaking_action||'')})).filter((d:any)=>d.speaker) : [],
     confidence: Math.max(0, Math.min(1, Number(scene.confidence ?? 0.85)))
   };
 }

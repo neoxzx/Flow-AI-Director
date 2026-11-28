@@ -3,6 +3,7 @@ import { POSITIONS, ROBUST_NEGATIVE, buildProductionPrompts, extractDialogueAnch
 import { getGeminiApiKeyForUser } from '@/lib/gemini-auth';
 import { createStructuredResponse, parseJsonOutput } from '@/lib/gemini-client';
 import { sceneAnalysisSchema } from '@/lib/analysis-schema';
+import { stabilizeCharacterBlocking } from '@/lib/blocking';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -287,6 +288,13 @@ export async function POST(request: NextRequest) {
       const dialogueSpeakers = speakerNames(source.audio);
       const previousScene = scenes[index - 1] || null;
       const nextSource = parsed[index + 1] || null;
+      const establishedBlocking = new Map<string, { character: string; position: string }>();
+      for (const previous of scenes) {
+        for (const item of previous.character_positions || []) {
+          const key = clean(item.character).replace(/\s+/g, ' ').toLowerCase();
+          if (key && !establishedBlocking.has(key)) establishedBlocking.set(key, { character: item.character, position: item.position });
+        }
+      }
       const prompt = [
         'Analyze one production scene. Preserve the source fields exactly and return structured fields for cinematography, character detection, horizontal blocking, continuity, and mood.',
         'Never rewrite or translate dialogue. Do not invent plot events, characters, props, or locations unsupported by the source.',
@@ -302,6 +310,11 @@ export async function POST(request: NextRequest) {
         'Action: ' + clean(options.action || 'Naturalistic'),
         'Camera: ' + clean(options.camera || 'Cinematic controlled'),
         'Style: ' + clean(options.style || 'Cinematic realism'),
+        '',
+        'GLOBAL CHARACTER BLOCKING (MUST FOLLOW):',
+        establishedBlocking.size
+          ? [...establishedBlocking.values()].map((item) => '- ' + item.character + ': keep the exact ' + item.position + ' screen anchor in this and every later scene.').join('\n')
+          : '- Establish a clear horizontal anchor for each character. That character must keep the same anchor in every later scene.',
         '',
         'SCENE SOURCE:',
         JSON.stringify(source),
@@ -369,19 +382,33 @@ export async function POST(request: NextRequest) {
           }
         }
         result.confidence = Math.max(0, Math.min(1, Number(result.confidence ?? 0.8)));
-        const generated = buildProductionPrompts(result, {
+        const stabilized = stabilizeCharacterBlocking([...scenes, result]);
+        const stableResult = stabilized[stabilized.length - 1];
+        const generated = buildProductionPrompts(stableResult, {
           ...options,
           referenceImageProvided: !!referenceImage,
           characterAssets,
         }, extractDialogueAnchors(source.audio));
-        result.dialogue_anchors = generated.anchors;
-        result.veo_prompt = generated.video;
-        result.image_prompt = generated.image;
-        result.negative_prompt = ROBUST_NEGATIVE;
-        scenes.push(result);
+        stableResult.dialogue_anchors = generated.anchors;
+        stableResult.veo_prompt = generated.video;
+        stableResult.image_prompt = generated.image;
+        stableResult.negative_prompt = ROBUST_NEGATIVE;
+        scenes.push(stableResult);
       } catch (error: any) {
         failures.push({ scene_number: source.scene_number, error: clean(error?.message || 'Gemini API request failed') });
-        scenes.push(fallbackScene(source, options, !!referenceImage, characterAssets));
+        const fallback = fallbackScene(source, options, !!referenceImage, characterAssets);
+        const stabilized = stabilizeCharacterBlocking([...scenes, fallback]);
+        const stableFallback = stabilized[stabilized.length - 1];
+        const generated = buildProductionPrompts(stableFallback, {
+          ...options,
+          referenceImageProvided: !!referenceImage,
+          characterAssets,
+        }, extractDialogueAnchors(source.audio));
+        stableFallback.dialogue_anchors = generated.anchors;
+        stableFallback.veo_prompt = generated.video;
+        stableFallback.image_prompt = generated.image;
+        stableFallback.negative_prompt = ROBUST_NEGATIVE;
+        scenes.push(stableFallback);
       }
     }
 
@@ -397,9 +424,9 @@ export async function POST(request: NextRequest) {
       },
       global: {
         style_bible: options.style || 'Cinematic realism',
-        character_bible: 'Characters are preserved from the source pipeline and scene-level breakdowns.',
+        character_bible: 'Characters are preserved from the source pipeline. Every recurring character keeps one global horizontal screen anchor across all scenes.',
         location_bible: 'Locations are preserved from source descriptions.',
-        continuity_rules: ['Preserve recurring character identity, wardrobe and props.', 'Respect scene order and keep every clip at or below 8 seconds.'],
+        continuity_rules: ['Preserve recurring character identity, wardrobe and props.', 'Keep each recurring character on the same horizontal blocking anchor in every scene.', 'Respect scene order and keep every clip at or below 8 seconds.'],
         negative_rules: ['No extra characters.', 'No wardrobe or prop drift.', 'No text artifacts.'],
       },
       scenes,
