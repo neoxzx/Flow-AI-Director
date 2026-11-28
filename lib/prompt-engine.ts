@@ -103,7 +103,7 @@ export function buildProductionPrompts(scene: any, options: any = {}, sourceDial
         const note = cleanPrompt(p?.blocking_note);
         const locked = p?.locked !== false;
         return `${name} (on the ${positionFor(name, positions, i)})${locked ? ' [POSITION LOCKED]' : ''}${note ? ` ${note}` : ' remains strictly anchored in this position.'}`;
-      }).join(' ')
+      }).join(' ') + ' Assign a different horizontal anchor to every distinct character in this scene. Keep recurring characters on their established anchor in every scene.'
     : 'Strictly preserve the source character placement and do not invent additional characters.';
   const actionLines = anchors.length
     ? anchors.map((a: any) => `${a.speaker} (on the ${a.position}) ${cleanPrompt(a.speaking_action) || 'performs the source action while speaking'}.`).join(' ')
