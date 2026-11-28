@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getOpenAIKeyForUser } from '@/lib/openai-auth';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const MAX_CHARACTER_ASSETS = 5;
@@ -99,8 +100,15 @@ export async function POST(request: NextRequest) {
       throw error;
     }
 
-    const imageBase64 = (payload?.output || []).find((item: any) => item.type === 'image_generation_call')?.result;
-    if (!imageBase64) throw Object.assign(new Error('OpenAI tidak mengembalikan gambar. Coba lagi dengan prompt atau foto yang lebih sederhana.'), { status: 502 });
+    const imageCall = (payload?.output || []).find((item: any) => item.type === 'image_generation_call');
+    const imageBase64 = imageCall?.result;
+    if (!imageBase64) {
+      const detail = clean(imageCall?.error?.message || imageCall?.status || payload?.incomplete_details?.reason);
+      const message = detail
+        ? `OpenAI belum menyelesaikan gambar (${detail}). Coba lagi dengan prompt atau foto yang lebih sederhana.`
+        : 'OpenAI tidak mengembalikan gambar. Coba lagi dengan prompt atau foto yang lebih sederhana.';
+      throw Object.assign(new Error(message), { status: 502 });
+    }
 
     return NextResponse.json({
       imageDataUrl: 'data:image/png;base64,' + imageBase64,
