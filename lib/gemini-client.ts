@@ -6,6 +6,7 @@ type StructuredResponseOptions = {
   schemaName?: string;
   schema: any;
   maxOutputTokens?: number;
+  timeoutMs?: number;
 };
 
 function dataUrlPart(value: unknown, kind: 'image' | 'document') {
@@ -26,29 +27,40 @@ function toGeminiInputPart(part: any) {
 }
 
 export async function createStructuredResponse(options: StructuredResponseOptions) {
-  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: {
-      'Api-Revision': '2026-05-20',
-      'x-goog-api-key': options.apiKey,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: options.model,
-      system_instruction: options.instructions,
-      store: false,
-      input: options.content.map(toGeminiInputPart),
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: options.schema,
+  let response: Response;
+  try {
+    response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Api-Revision': '2026-05-20',
+        'x-goog-api-key': options.apiKey,
+        'Content-Type': 'application/json',
       },
-      generation_config: {
-        max_output_tokens: options.maxOutputTokens ?? 8192,
-        thinking_level: options.model === 'gemini-4-argon' ? 'high' : 'low',
-      },
-    }),
-  });
+      body: JSON.stringify({
+        model: options.model,
+        system_instruction: options.instructions,
+        store: false,
+        input: options.content.map(toGeminiInputPart),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: options.schema,
+        },
+        generation_config: {
+          max_output_tokens: options.maxOutputTokens ?? 8192,
+          thinking_level: options.model === 'gemini-4-argon' ? 'high' : 'low',
+        },
+      }),
+      signal: AbortSignal.timeout(Math.max(1000, options.timeoutMs ?? 45000)),
+    });
+  } catch (cause: any) {
+    if (cause?.name === 'TimeoutError' || cause?.name === 'AbortError') {
+      const error: any = new Error('Gemini terlalu lama merespons. Coba lagi atau pilih model yang lebih cepat.');
+      error.status = 504;
+      throw error;
+    }
+    throw cause;
+  }
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -93,3 +105,4 @@ export function parseJsonOutput(text: string) {
   if (first >= 0 && last > first) return JSON.parse(cleaned.slice(first, last + 1));
   throw new Error('Gemini mengembalikan JSON yang tidak valid.');
 }
+
